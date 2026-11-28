@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101417">
+  <meta name="description" content="并肩行动 FIRETEAM，支持手机和电脑的五战区合作射击游戏。">
+  <title>并肩行动 · FIRETEAM</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./dist/icons.css">
+  <link rel="stylesheet" href="./assets/style.css">
+  <link rel="stylesheet" href="./assets/battle.css">
+  <script defer src="./dist/game.js"></script>
+</head>
+<body>
+  <div id="shell">
+    <aside id="side">
+      <div class="brand"><div class="insignia" aria-hidden="true"><b></b><b></b><b></b></div><div><strong>并肩行动</strong><small>F I R E T E A M</small></div></div>
+      <nav id="side-nav" aria-label="主导航"></nav>
+      <div class="rail-foot"><button class="navitem" data-page="settings"><i class="ph ph-sliders-horizontal"></i><span>游戏设置</span></button><div class="version"><span class="status-dot"></span> 本地客户端 <b>V1.0</b></div></div>
+    </aside>
+    <button id="nav-backdrop" aria-label="关闭导航" hidden></button>
+    <div class="frame">
+      <header class="topbar"><div class="top-left"><button class="icon-button mobile-menu" id="menu-toggle" aria-label="打开导航"><i class="ph ph-list"></i></button><div class="mini-brand"><span class="mini-stripe"></span> FIRETEAM</div><span class="desktop-path"><i class="ph ph-command"></i> 行动指挥部 <i class="ph ph-caret-right"></i> <span id="crumb">行动大厅</span></span></div><div id="identity"></div></header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <section id="battle" aria-label="作战现场" hidden></section>
+  <dialog id="sheet"><div id="sheet-body"></div></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
