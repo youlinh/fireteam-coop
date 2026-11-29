@@ -11,3 +11,7 @@ body.playing{overflow:hidden;overscroll-behavior:none}#battle{position:fixed;ins
 .map-team li b{font:10px var(--mono);color:#84bcac}
 .map-team li small{margin-left:auto;color:#acb8b4}
 @media(max-height:550px) and (orientation:landscape){.hud .touch-tools{right:calc(max(13px,env(safe-area-inset-right)) + 66px);bottom:calc(var(--inset) + 77px)}.hud .movement{bottom:calc(var(--inset) + 55px)}.hud .fire-pad{bottom:calc(var(--inset) + 85px)}.hud .vitals{width:155px}.hud .vital-numbers{gap:4px}.hud .ammo{width:116px}}
+.hud .camera-switch{position:absolute;top:max(var(--inset),env(safe-area-inset-top));right:calc(max(var(--inset),env(safe-area-inset-right)) + clamp(98px,12vw,155px) + 45px);height:32px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 8px;color:#faf7e9;background:#172125e8;border:1px solid #a5b6ab70;border-radius:3px;font-size:11px}
+.camera-switch i{font-size:15px}
+@media(max-width:600px) and (orientation:portrait){.hud .camera-switch{right:var(--inset);top:calc(var(--inset) + 146px)}}
+@media(max-height:550px) and (orientation:landscape){.hud .camera-switch{right:calc(max(var(--inset),env(safe-area-inset-right)) + 120px);height:26px}}
