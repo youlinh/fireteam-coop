@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { startServer } from '../runtime/host.mjs';
+import { startServer, VERSION } from '../runtime/host.mjs';
 const preferredPort = 4173;
 let game;
 let url;
@@ -8,7 +8,7 @@ try {
 } catch (error) {
   if (error.code !== 'EADDRINUSE') throw error;
   const existing = await fetch(`http://127.0.0.1:${preferredPort}/api/info`,{signal:AbortSignal.timeout(1200)}).then(r=>r.json()).catch(()=>null);
-  if(existing?.server==='射击同玩'&&existing.status==='online'&&existing.lanUrls?.length) url=`http://127.0.0.1:${preferredPort}/`;
+  if(existing?.server==='射击同玩'&&existing.version===VERSION&&existing.status==='online'&&existing.lanUrls?.length) url=`http://127.0.0.1:${preferredPort}/`;
   else game=await startServer({host:'0.0.0.0',port:0});
 }
 if(game){

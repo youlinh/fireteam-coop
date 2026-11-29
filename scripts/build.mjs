@@ -21,8 +21,9 @@ for(const name of packages) {
   const license=await readFile(path.join(root,'node_modules',name,'LICENSE'),'utf8');
   notices.push(name+'\n\n'+license);
 }
+for(const dir of ['humans','sky'])notices.push(await readFile(path.join(root,'assets',dir,'CREDITS.txt'),'utf8'));
 await writeFile(path.join(dist,'licenses.txt'),notices.join('\n\n————————————————————\n\n'));
-await build({absWorkingDir:root,entryPoints:['src/main.js'],bundle:true,format:'iife',target:['es2020'],loader:{'.webp':'dataurl'},minify:true,outfile:'dist/game.js',legalComments:'eof',logLevel:'info'});
+await build({absWorkingDir:root,entryPoints:['src/main.js'],bundle:true,format:'iife',target:['es2020'],loader:{'.webp':'dataurl','.glb':'binary','.hdr':'binary'},minify:true,outfile:'dist/game.js',legalComments:'eof',logLevel:'info'});
 await build({
   absWorkingDir:root,entryPoints:['server.mjs'],bundle:true,platform:'node',target:'node20',format:'esm',
   outfile:'runtime/host.mjs',minify:true,logLevel:'info',legalComments:'eof',

@@ -62,6 +62,12 @@ function makeCity(world, random) {
   for (const x of [-4.8, 4.8]) for (const z of [-24, -7, 8, 23]) {
     if (!reserved(world, x, z, .4)) add(world, 'lamp', x, z, .35, .35, 3.6, false);
   }
+  // Street trees have a narrow trunk collider; the canopy can shade a sidewalk
+  // without denying pedestrians the full width of the planted strip.
+  for(const x of [-4.85,4.85])for(const z of [-27,-12,12,28]){
+    if(reserved(world,x,z,.8)||world.props.some(p=>p.solid&&Math.abs(p.x-x)<p.w/2+.7&&Math.abs(p.z-z)<p.d/2+.7))continue;
+    add(world,'tree',x,z,3.25,3.1,4.35,true,{hitW:.32,hitD:.32,variant:Math.abs(Math.round(z))%6});
+  }
 }
 
 function buildFort(world, cx, cz, side) {

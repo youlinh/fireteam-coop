@@ -77,6 +77,7 @@ function launch(state,id,isOnline){
   runStartedAt=Date.now();const matchKey=isOnline?`${room?.matchId??state.config.seed}-${id}`:`${state.config.seed}-${runStartedAt}`;
   $('#shell').hidden=true;$('#battle').hidden=false;document.body.classList.add('playing');document.title=chapterOf(state.config.chapter).operation+' · 并肩行动';window.scrollTo(0,0);
   battle=beginBattle({root:$('#battle'),initial:state,id,client:isOnline?client:null,settings:save.settings,audio,
+    onCamera:mode=>{save.settings.camera=mode;persist();},
     onResult:s=>{
       const cleared=save.campaignCleared,result=recordResult(save,s,matchKey);
       if(save.campaignCleared>cleared&&save.campaignCleared<TOTAL_STAGES&&(!isOnline||save.config.mode==='campaign')){
@@ -109,7 +110,8 @@ function newClient(){
   if(client)return client;
   let candidate=new RoomClient({
     onRoom:r=>{
-      if(client!==candidate)return;const oldPhase=previousRoomPhase;room=r;previousRoomPhase=r?.phase??'';
+      if(client!==candidate)return;const oldPhase=previousRoomPhase,oldMatch=room?.matchId;room=r;previousRoomPhase=r?.phase??'';
+      if(battle&&r?.matchId&&oldMatch&&r.matchId!==oldMatch)clearBattle();
       if(battle&&r?.phase==='lobby'&&['playing','ended'].includes(oldPhase)){clearBattle();go('room');}
       else if(!battle)render();
     },
@@ -145,7 +147,7 @@ async function handleButton(b){
   if(b.dataset.pick){
     const k=b.dataset.pick,v=b.dataset.value;
     if(draft&&b.closest('#sheet'))updateDraft(k,v);
-    else if(k==='quality'){save.settings.quality=v;persist();render();}
+    else if(k==='quality'||k==='camera'){save.settings[k]=v;persist();render();}
     else saveLoadout(k,v);return;
   }
   switch(b.dataset.do){

@@ -1,0 +1,40 @@
+Fireteam character models
+
+The operative, quartermaster and two civilians were generated with Ara 3D Gen
+0.20.0 by Joshua Olatunde, using MakeHuman geometry, rigging, clothes and skins.
+https://github.com/olatunde85/3d-gen
+https://github.com/olatunde85/3d-gen/blob/main/scripts/ASSETS_LICENSE.txt
+
+MakeHuman assets are CC0 1.0. Credits include Data Collection AB, Joel Palmius
+and Jonas Hauquier. https://creativecommons.org/publicdomain/zero/1.0/
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database
+was created with funding from NSF EIA-0196217. The generator uses the cgspeed
+BVH conversion for motion-captured locomotion and seated poses and also provides
+procedural poses. Motion data is included as part of the game characters.
+
+Fireteam adaptations include clothing textures, color variants, compact material
+atlases, near and distant meshes, in-place animation, visor and salute poses.
+The bundled meshoptimizer decoder is version 0.22. https://github.com/zeux/meshoptimizer
+
+MIT License
+
+Copyright (c) 2016-2024 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

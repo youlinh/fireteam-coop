@@ -1,5 +1,6 @@
-import * as THREE from 'three';
 import { Batches, randomSource, regionStyles } from './view-shapes.js';
+import {vacantGardens,buildTerrain} from './view-environment-terrain.js';
+import {vegetation,outcrop,smallPlants,treeLine} from './view-environment-nature.js';
 
 const pi = Math.PI;
 const pick = (values, r) => values[Math.floor(r() * values.length)];
@@ -7,23 +8,6 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 function shade(s, w, d, x = 0, z = 0, y = .025) {
   s.put('disk', 'shadow', 0x263838, x + w * .06, y, z + d * .06, w * 1.18, 1, d * 1.18);
-}
-
-function scatterGround(s, style, chapter, size, rnd) {
-  for (let i = 0; i < size * 11; i++) {
-    const x = (rnd() * 2 - 1) * (size + 8), z = (rnd() * 2 - 1) * (size + 8), k = rnd();
-    if (chapter === 4 || chapter === 2) {
-      if (k > .7) {
-        s.put('disk', 'soil', chapter === 4 ? 0xc4d7de : 0xcbab78, x, .009, z, .5 + rnd() * 1.4, 1, .08 + rnd() * .15, 0, rnd() * .45 - .23);
-      } else if (k < .25) {
-        s.put('jag', 'soil', chapter === 4 ? 0xb4c7c7 : 0xb29d79, x, .018, z, .10 + rnd() * .16, .055, .07 + rnd() * .10, 0, rnd() * pi);
-      }
-    } else if (k > .35) {
-      s.put('disk', 'soil', k > .71 ? style.verge : style.brush, x, .008, z, .09 + rnd() * .21, 1, .05 + rnd() * .08, 0, rnd() * pi);
-    } else if (chapter === 3 || chapter === 5) {
-      for (let j = -1; j < 2; j++) s.put('cone', 'cloth', style.brush, x + j * .065, .075, z, .06, .15 + rnd() * .13, .045, .18, rnd(), j * -.22);
-    }
-  }
 }
 
 function road(s, p, style, chapter, others, rnd) {
@@ -42,7 +26,7 @@ function road(s, p, style, chapter, others, rnd) {
   for (let a = -length / 2 + 1.4; a < length / 2 - .3; a += 2.8) {
     if (intersects(a, .8)) continue;
     if (urban) {
-      s.box('soil', chapter === 1 ? 0xe4d1a0 : 0xcac399, 0, .045, a, .085, .018, 1.3);
+      s.box('marking', chapter === 1 ? 0xe4d1a0 : 0xcac399, 0, .045, a, .085, .018, 1.3);
       for (const j of [-1, 1]) {
         s.box('stone', style.verge, j * (width / 2 + .14), .11, a, .27, .20, 2.72);
         s.box('soil', 0xd2cebc, j * (width / 2 - .23), .042, a, .060, .012, 2.7);
@@ -64,7 +48,7 @@ function road(s, p, style, chapter, others, rnd) {
     if (Math.abs(a) >= length / 2 || Math.abs(z - c.z) >= c.d / 2) continue;
     for (const edge of [-1, 1]) {
       const along = a + edge * (c.w / 2 + .7);
-      for (let v = -width / 2 + .55; v < width / 2 - .18; v += .73) s.box('soil', 0xdbd8c3, v, .046, along, .32, .014, .91);
+      for (let v = -width / 2 + .55; v < width / 2 - .18; v += .73) s.box('marking', 0xdbd8c3, v, .046, along, .32, .014, .91);
     }
   }
 }
@@ -74,16 +58,17 @@ function urbanBlock(s, p, style, chapter, rnd) {
   const paint = pick(style.wall, rnd), trim = chapter === 4 ? 0xe3e8df : 0xd2cdba;
   shade(s, w * 1.12, d * 1.12);
   s.box('stone', 0x717c77, 0, .16, 0, w + .28, .32, d + .25);
-  s.box('masonry', paint, 0, h / 2, 0, w, h, d);
+  const brick=p.variant%3===0;
+  s.box(brick?'brick':'plaster', brick?0xe5d4c5:paint, 0, h / 2, 0, w, h, d);
   s.box('stone', trim, 0, h - .07, 0, w + .24, .24, d + .24);
   s.box('masonry', 0xb7c0b8, 0, h + .09, 0, w - .08, .13, d - .08);
   for (const j of [-1, 1]) {
     s.box('stone', trim, 0, h + .23, j * (d / 2 - .075), w, .30, .15);
     s.box('stone', trim, j * (w / 2 - .075), h + .23, 0, .15, .30, d);
   }
-  const floors = clamp(Math.round(h / 2.45), 1, 4), cols = clamp(Math.floor((w - .7) / 1.65), 1, 7), sideCols = clamp(Math.floor((d - .5) / 1.8), 1, 7);
+  const floors = clamp(Math.round(h / 2.95), 1, 4), cols = clamp(Math.floor((w - .7) / 1.85), 1, 7), sideCols = clamp(Math.floor((d - .5) / 1.85), 1, 7);
   const doorX = -(w / 2) + Math.min(w * .24, 1.12);
-  for (let floor = 0; floor < floors; floor++) {
+  for (let floor = 1; floor < floors; floor++) {
     const wy = (floor + .57) * (h / floors);
     const wh = Math.min(h / floors * .52, 1.26);
     if (floor) s.box('stone', trim, 0, floor * h / floors, 0, w + .08, .085, d + .08);
@@ -92,26 +77,33 @@ function urbanBlock(s, p, style, chapter, rnd) {
       if (!floor && Math.abs(wx - doorX) < .7) continue;
       const ww = Math.min(.97, w / cols * .63);
       s.box('metal', 0x63736e, wx, wy, face + .016, ww + .15, wh + .15, .059);
-      s.box('glass', pick([0x4c6d70, 0x55777b, 0x638587, 0x3e6064], rnd), wx, wy, face + .061, ww, wh, .045);
-      s.box('metal', 0x8da39c, wx, wy + wh * .14, face + .087, ww - .05, .05, .025);
+      const windowType=floor?(col+p.variant+floor)%2:(p.variant+col)%4;
+      s.put('pane/'+windowType,'fenestration',0xeeeae3,wx,wy,face+.085,ww,wh,1);
+      s.put('pane/'+((col+p.variant)%2),'fenestration',0xd5d6d1,wx,wy,-face-.052,ww,wh,1,0,pi);
       s.box('stone', trim, wx, wy - wh / 2 - .065, face + .10, ww + .23, .09, .21);
     }
     for (let col = 0; col < sideCols; col++) {
       const wz = ((col + .5) / sideCols - .5) * (d - .65);
       for (const side of [-1, 1]) {
-        s.box('glass', 0x527477, side * (w / 2 + .027), wy, wz, .055, wh, Math.min(.90, d / sideCols * .6));
+        s.put('pane/'+((floor+col+p.variant)%2),'fenestration',0xe2e6e2,side*(w/2+.050),wy,wz,Math.min(1.15,d/sideCols*.64),wh,1,0,side*pi/2);
         s.box('stone', trim, side * (w / 2 + .08), wy - wh / 2 - .04, wz, .17, .075, Math.min(1.02, d / sideCols * .66));
       }
     }
   }
-  const dh = Math.min(h * .80, 1.9);
-  s.box('metal', 0x455b58, doorX, dh / 2 + .08, face + .055, Math.min(.98, w * .4), dh, .12);
-  s.box('glass', 0x708d87, doorX, dh * .65, face + .125, Math.min(.68, w * .30), dh * .42, .024);
-  s.box('metal', style.accent, doorX, dh + .19, face + .26, Math.min(w, 1.62), .12, .67, 0, -.08);
-  if (w >= 3.2 && h >= 2.3) {
-    const names = chapter === 4 ? ['arctic', 'relay'] : chapter === 5 ? ['rescue', 'clinic', 'evac'] : ['metro', 'market', 'works', 'police'];
-    s.sign(pick(names, rnd), Math.min(w * .18, 1), Math.min(dh + .46, h - .26), face + .11, Math.min(1.78, w * .41), .49);
+  const storefront=Math.abs(Math.round(p.x*3+p.z*7))%6,lower=Math.min(3.24,h/floors-.06);
+  for(const [width,normalX,normalZ,a,index] of [[w,0,1,0,storefront],[w,0,-1,pi,3],[d,1,0,pi/2,(storefront+1)%6],[d,-1,0,-pi/2,(storefront+4)%6]]){
+    const x=normalX*(w*.5+.08),z=normalZ*(d*.5+.08);
+    s.put('front/'+index,'frontage',0xefe9df,x,.09+lower*.5,z,width-.08,lower,1,0,a);
+    s.box('metal',index===0?0x5e7669:0x9c9c94,x+normalX*.07,lower+.12,z+normalZ*.07,width+.10,.092,index===0||index===2?.48:.22,a);
   }
+  if(w>5){
+    const pipeX=w*.45;
+    s.rod('metal',0x95948a,pipeX,.19,face+.10,pipeX,h+.06,face+.10,.084);
+    s.put('softbox','metal',0xb9bab0,w*.26,Math.min(h-.42,3.0),face+.20,.83,.49,.32);
+    s.put('cyl','metal',0x626964,w*.26,Math.min(h-.42,3.0),face+.38,.32,.04,.32,pi/2);
+    for(let l=0;l<5;l++)s.box('metal',0xabb1a8,w*.26,Math.min(h-.42,3.0)-.13+l*.06,face+.411,.34,.016,.017);
+  }
+  if(storefront===2||storefront===0)s.sign(storefront===2?'rescue':'market',w*.16,lower-.11,face+.112,1.48,.23);
   if (w > 2.2 && d > 2.3) {
     const mx = w * .20, mz = -d * .16, mw = Math.min(1.25, w * .3);
     s.box('metal', 0x96a09a, mx, h + .36, mz, mw, .45, .76);
@@ -145,10 +137,10 @@ function tentsAndHuts(s, p, style, rnd) {
   const w = p.w, d = p.d, h = p.h, e = h * .73;
   shade(s, w, d);
   s.box('stone', 0x767f69, 0, .16, 0, w + .16, .30, d + .17);
-  s.box('metal', pick(style.wall, rnd), 0, e / 2, 0, w, e, d);
+  s.box('corrugation', pick(style.wall, rnd), 0, e / 2, 0, w, e, d);
   const pitch = Math.atan2(h - e, w / 2);
   for (const j of [-1, 1]) {
-    s.box('metal', style.roof, j * w / 4, (h + e) / 2, 0, Math.hypot(w / 2, h - e) + .18, .13, d + .38, 0, 0, -j * pitch);
+    s.box('corrugation', style.roof, j * w / 4, (h + e) / 2, 0, Math.hypot(w / 2, h - e) + .18, .13, d + .38, 0, 0, -j * pitch);
     for (let z = -d / 2 + .28; z < d / 2; z += 1.1) s.box('metal', 0x69796a, j * (w / 2 + .035), e * .5, z, .07, e - .05, .07);
   }
   s.box('metal', 0x53665d, 0, e * .44, d / 2 + .045, w * .50, e * .87, .08);
@@ -232,7 +224,7 @@ function ruins(s, p, style, chapter, rnd) {
   const n = clamp(Math.ceil(w / 1.1), 2, 7);
   for (let i = 0; i < n; i++) {
     const wh = h * (.38 + rnd() * .61), x = ((i + .5) / n - .5) * w;
-    s.box('stone', pick(style.wall, rnd), x, wh / 2, -d * .35, w / n + .015, wh, Math.min(.57, d * .45));
+    s.box('brick', pick(style.wall, rnd), x, wh / 2, -d * .35, w / n + .015, wh, Math.min(.57, d * .45));
     s.box('stone', style.verge, x, wh + .055, -d * .35, w / n + .045, .11, Math.min(.62, d * .49));
   }
   s.box('stone', style.wall[1], -w * .39, h * .25, 0, Math.min(.56, w * .4), h * .5, d * .76);
@@ -262,7 +254,7 @@ function container(s, p, style, rnd) {
   let w = p.w, d = p.d;
   const h = p.h, paint = pick([0x7b8e81, 0x638683, 0xa28d6f, 0x8c9980], rnd);
   shade(s, w, d);
-  s.box('metal', paint, 0, h / 2, 0, w, h, d);
+  s.box('corrugation', paint, 0, h / 2, 0, w, h, d);
   for (const side of [-1, 1]) {
     s.box('metal', 0x596c62, 0, h * .51, side * d / 2, w + .08, h + .04, .10);
     s.box('metal', paint, 0, h * .50, side * (d / 2 + .067), w - .20, h - .18, .07);
@@ -292,54 +284,14 @@ function barrier(s, p, style, chapter, rnd) {
   }
 }
 
-function tree(s, p, chapter, rnd) {
-  const h = Math.max(p.h || 3.6, 1.4), diameter = Math.max(1.3, Math.min(3.75, Math.max(p.w, p.d) * 1.45, h * .85));
-  shade(s, diameter * .88, diameter * .72);
-  if (p.kind === 'palm') {
-    s.rod('wood', 0x957958, 0, .02, 0, .18, h * .80, -.08, .27);
-    for (let j = 0; j < 8; j++) {
-      const a = (j / 8) * pi * 2 + .21, sn = Math.sin(a), cs = Math.cos(a), l = diameter * .51;
-      const c = j % 2 ? 0x6c8e65 : 0x849d6c;
-      s.put('jag', 'cloth', c, .18 + sn * l * .55, h * .80 + .17, -.08 + cs * l * .55, .42, .20, l * 1.35, .12, a);
-      s.put('jag', 'cloth', c, .18 + sn * l * 1.08, h * .80 - .07, -.08 + cs * l * 1.08, .34, .14, l * .86, .51, a);
-    }
-    return;
-  }
-  if (p.kind === 'cactus') {
-    const c = 0x78936b;
-    s.put('cyl', 'cloth', c, 0, h * .39, 0, .39, h * .78, .39);
-    s.put('ball', 'cloth', c, 0, h * .79, 0, .40, .40, .40);
-    for (const j of [-1, 1]) {
-      const y = h * (j === 1 ? .53 : .34);
-      s.rod('cloth', c, 0, y, 0, j * .40, y + .12, .05, .21);
-      s.rod('cloth', c, j * .40, y + .12, .05, j * .40, y + h * .23, .05, .23);
-      s.put('ball', 'cloth', c, j * .40, y + h * .23, .05, .24, .24, .24);
-    }
-    return;
-  }
-  s.put('taper', 'wood', chapter === 4 ? 0x777c6d : 0x87785d, 0, h * .25, 0, .35, h * .51, .35);
-  if (p.kind === 'conifer' || chapter === 4) {
-    for (let j = 0; j < 3; j++) {
-      const rad = diameter * (1 - .24 * j), y = h * (.41 + .20 * j);
-      s.put('cone', 'cloth', j % 2 ? 0x52786c : 0x476d63, 0, y, 0, rad, h * .45, rad, 0, j * .47);
-      if (chapter === 4) s.put('cone', 'stone', j % 2 ? 0xc0d5d5 : 0xd1e1e0, 0, y + h * .063, 0, rad * .78, h * .34, rad * .78, 0, j * .47);
-    }
-    return;
-  }
-  for (const j of [-1, 1]) s.rod('wood', 0x84775e, 0, h * .31, 0, j * diameter * .23, h * .64, j * .12, .16);
-  for (let j = 0; j < 5; j++) {
-    const a = j * 2.42, off = j === 4 ? 0 : diameter * .21;
-    s.put('stone', 'cloth', pick([0x799269, 0x879c72, 0x6f8a68, 0x91a278], rnd), Math.sin(a) * off, h * (j === 4 ? .84 : .65 + rnd() * .09), Math.cos(a) * off, diameter * .81, h * .40, diameter * .76, rnd() * .3, a);
-  }
-}
-
 function veh(s, p) {
   const isTruck = p.kind === 'truck', police = p.kind.toLowerCase().includes('police');
   const w = Math.max(.85, Math.min(p.w, p.d)), d = Math.max(p.w, p.d), h = Math.max(1.02, p.h);
   const body = police ? 0xe4e9df : isTruck ? 0x71816c : 0x9bada4, trim = 0x43595a, glass = 0x688f94;
   shade(s, w + .12, d + .05);
   s.box('metal', 0x43504c, 0, h * .23, 0, w * .90, h * .24, d * .91);
-  s.box('metal', body, 0, h * .44, 0, w, h * .32, d * .94);
+  if(isTruck)s.box('metal',body,0,h*.44,0,w,h*.32,d*.94);
+  else s.put('carHull','automotive',body,0,0,0,w,h,d);
   for (const side of [-1, 1]) for (const axle of [-1, 1]) {
     s.put('cyl', 'equip', 0x394540, side * w * .47, h * .23, axle * d * .31, h * .42, w * .19, h * .42, 0, 0, pi / 2);
     s.put('cyl', 'metal', 0x8d9a90, side * w * .56, h * .23, axle * d * .31, h * .21, w * .027, h * .21, 0, 0, pi / 2);
@@ -351,15 +303,14 @@ function veh(s, p) {
     s.box('cloth', 0x849077, 0, h * .72, -d * .16, w * .95, h * .53, d * .60);
     for (const j of [-1, 0, 1]) s.box('cloth', 0x66755d, 0, h * .72, -d * .16 + j * d * .205, w * .99, h * .58, .064);
   } else {
-    s.box('glass', trim, 0, h * .68, -d * .028, w * .85, h * .48, d * .49);
-    s.box('glass', glass, 0, h * .70, d * .171, w * .77, h * .30, d * .22, 0, -.22);
-    s.box('glass', 0x688489, 0, h * .69, -d * .23, w * .77, h * .28, d * .13, 0, .24);
+    s.put('carCabin','carGlass',0x516a75,0,0,0,w,h,d);
     for (const side of [-1, 1]) {
-      s.box('glass', glass, side * w * .431, h * .71, -d * .01, .028, h * .24, d * .28);
-      s.box('metal', body, side * w * .449, h * .70, 0, .033, h * .32, .07);
+      s.box('metal',trim,side*w*.423,h*.74,-.015,.036,h*.36,.078);
+      s.put('softbox','automotive',body,side*w*.53,h*.64,d*.14,.18,.12,.22);
+      s.box('metal',trim,side*w*.49,h*.51,-d*.085,.04,.035,.155);
       if (police) s.box('metal', 0x355b6d, side * w * .504, h * .48, 0, .035, h * .14, d * .77);
     }
-    s.box('metal', body, 0, h * .91, -d * .03, w * .85, h * .11, d * .38);
+    s.put('softbox','automotive',body,0,h*.995,-d*.036,w*.67,h*.062,d*.29);
     if (police) {
       s.box('metal', trim, 0, h * 1.015, -.02, w * .60, .12, .24);
       s.box('glass', 0xe18b82, -w * .18, h * 1.07, -.02, w * .24, .11, .21);
@@ -389,39 +340,36 @@ function towerEquipment(s, p, style) {
   s.put('ball', 'glass', 0xe6aa81, 0, h + .08, 0, .21, .21, .21);
 }
 
-function groundBase(scene, library, chapter, size) {
-  const groundType = ['','concrete','sand','grass','snow','grass'][chapter];
-  const texture = library.surfaces.get(groundType);
-  const span = 2 * size + 92;
-  texture.repeat.set(span / 6.9, span / 6.9);
-  texture.needsUpdate = true;
-  const material = new THREE.MeshStandardMaterial({ map: texture, color: chapter===5?0xbfc8ad:0xf0eee6, roughness: .96, metalness: 0 });
-  const geo = new THREE.PlaneGeometry(span, span);
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.rotation.x = -pi / 2;
-  mesh.position.y = -.018;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  return () => { scene.remove(mesh); material.dispose(); geo.dispose(); };
-}
-
 function horizon(s, style, chapter, size, rnd) {
-  for (let i = 0; i < 52; i++) {
-    const theta = (i / 52) * 2 * pi, reach = size + 12 + rnd() * 13;
-    const x = Math.cos(theta) * reach / Math.max(Math.abs(Math.cos(theta)), Math.abs(Math.sin(theta)));
-    const z = Math.sin(theta) * reach / Math.max(Math.abs(Math.cos(theta)), Math.abs(Math.sin(theta)));
-    s.root(x, 0, z, rnd() * .23);
-    if (chapter === 1 || chapter === 5 && i % 3) {
-      const h = 3.7 + rnd() * 9, w = 3.5 + rnd() * 4, d = 3.4 + rnd() * 4;
-      s.box('stone', pick(style.wall, rnd), 0, h / 2, 0, w, h, d);
-      s.box('metal', style.roof, 0, h + .09, 0, w + .15, .19, d + .16);
-      for (let y = 1.6; y < h - .4; y += 2) for (let tx = -w / 2 + .75; tx < w / 2 - .1; tx += 1.35) s.box('glass', 0x789091, tx, y, d / 2 + .02, .68, .73, .07);
-    } else if (chapter === 2 || chapter === 4 && i % 3 === 0) {
-      const h = 2.5 + rnd() * 7, w = 6 + rnd() * 10;
-      s.put('jag', 'stone', chapter === 4 ? 0xb0c7cb : pick([0xbc986e, 0xcda77a, 0xb79269], rnd), 0, h * .07, 0, w, h, w * .71, .20, rnd() * pi);
-    } else {
-      tree(s, { w: 2.8, d: 2.8, h: 4 + rnd() * 3, kind: chapter === 4 || i % 3 === 0 ? 'conifer' : 'tree' }, chapter, rnd);
+  if(chapter===1||chapter===5) {
+    for(let i=0;i<55;i++){
+      const a=i*2*Math.PI/55, dx=Math.cos(a),dz=Math.sin(a);
+      const reach=size/Math.max(Math.abs(dx),Math.abs(dz))+13+rnd()*35;
+      const h=7+rnd()*24,w=4+rnd()*8,d=4+rnd()*7;
+      s.root(dx*reach,0,dz*reach,(i%3)*.16);
+      s.box('skyline',pick([0xc5cfd0,0xb8c1bb,0xcabfb1,0xa8b9ba],rnd),0,h*.50,0,w,h,d);
+      if(i%4===0)s.box('skyline',0xa5afb1,0,h+1.8,0,w*.68,3.6,d*.65);
+      s.box('metal',0x777f7b,0,h+.05,0,w+.10,.14,d+.10);
     }
+    // Container gantries along the quay give the port a recognisable silhouette.
+    for(let i=0;i<3;i++){
+      s.root(-size*.70+i*17,0,-size-19-i*3,.14);
+      const rust=0x927267,h=13+i*1.1;
+      for(const x of [-3,3])for(const z of [-2.6,2.6]){
+        s.rod('metal',rust,x,0,z,x*.78,h,z*.9,.47);
+        s.rod('metal',rust,x,.43*h,z,-x*.78,h,z,.19);
+      }
+      s.box('metal',rust,0,h,0,7,.74,5.8);
+      s.rod('metal',rust,-5,h-.25,0,9,h+4.3,0,.41);
+      s.rod('metal',rust,2,h+4,0,9,h+4.3,0,.18);
+      s.rod('metal',0x5a5f60,8.8,h+4.25,0,8.8,h-2,0,.055);
+      s.box('metal',0x8d9693,2.3,h+.8,1.4,1.8,1.5,1.2);
+    }
+  } else if(chapter===4 || chapter===3) {
+    s.root(-size*.38,0,-size-4,.12);
+    tentsAndHuts(s,{w:6.6,d:4.3,h:3.2},style,rnd);
+    s.root(-size*.38-6,0,-size-5);
+    towerEquipment(s,{w:2.9,d:2.9,h:8.7},style);
   }
   for (let side = 0; side < 4; side++) {
     for (let a = -size + 1; a <= size - 1; a += 4.75) {
@@ -449,7 +397,10 @@ function baseCamp(s, world, style, chapter) {
   if (safe && Number.isFinite(safe.x)) {
     const radius = Math.max(1.5, Math.min(4.5, safe.radius || safe.r || 2.4));
     s.root(safe.x, safe.y || 0, safe.z);
-    s.put('thinring', 'marker', 0x67a58f, 0, .08, 0, radius * 2, 1, radius * 2);
+    for(let i=0;i<36;i++){
+      const a=i*2*pi/36;
+      s.box('marking',0x97bc9d,Math.sin(a)*radius,.064,Math.cos(a)*radius,.29,.013,.055,a);
+    }
     for (const side of [-1, 1]) for (const front of [-1, 1]) {
       s.put('cyl', 'metal', 0x526f66, side * radius * .72, .26, front * radius * .72, .12, .50, .12);
       s.put('cyl', 'plain', 0x9ee4bc, side * radius * .72, .51, front * radius * .72, .15, .09, .15);
@@ -457,13 +408,14 @@ function baseCamp(s, world, style, chapter) {
   }
 }
 
-export function buildWorld(scene, library, state) {
+export function buildWorld(scene, library, state, {low=false}={}) {
   const world = state.world || {}, chapter = Number(state.config?.chapter) || 1, style = regionStyles[chapter] || regionStyles[1];
   const size = world.size || 32, rnd = randomSource(world.seed ?? state.config?.seed ?? chapter);
   const s = new Batches(scene, library);
-  const clearGround = groundBase(scene, library, chapter, size);
+  const beds=chapter===1?vacantGardens(world):[];
+  const clearGround=buildTerrain(scene,library,world,chapter,beds);
   const props = world.props || [], roads = props.filter(p => p.kind === 'road');
-  scatterGround(s, style, chapter, size, rnd);
+  smallPlants(s,world,chapter,rnd,low,beds);
   for (const p of roads) road(s, p, style, chapter, roads, rnd);
   for (const prop of props) {
     if (!Number.isFinite(prop.x) || !Number.isFinite(prop.z) || prop.kind === 'road') continue;
@@ -484,13 +436,9 @@ export function buildWorld(scene, library, state) {
       case 'container': container(s, p, style, rnd); break;
       case 'crate': crate(s, p.w, p.d, p.h, Math.floor(rnd() * 6)); break;
       case 'barrier': case 'sandbag': barrier(s, p, style, chapter, rnd); break;
-      case 'tree': case 'conifer': case 'palm': case 'cactus': tree(s, p, chapter, rnd); break;
-      case 'rock':
-        shade(s, p.w, p.d);
-        s.put('stone', 'stone', chapter === 4 ? 0x95a8a9 : chapter === 2 ? pick([0xb89269, 0xc3a17b, 0xbca17b], rnd) : 0x949a84, 0, p.h * .33, 0, p.w * 1.1, p.h * 1.25, p.d * 1.05, .19, rnd() * pi, .19);
-        if (chapter === 4) s.put('stone', 'stone', 0xdde8e6, 0, p.h * .64, 0, p.w * .92, p.h * .70, p.d * .95, .16, .54);
-        break;
-      case 'ice': s.put('disk', 'glass', 0x9bc5d0, 0, .049, 0, p.w, 1, p.d); break;
+      case 'tree': case 'conifer': case 'palm': case 'cactus': vegetation(s,p,chapter,rnd,low); break;
+      case 'rock': outcrop(s,p,chapter,rnd);break;
+      case 'ice': break; // The terrain shader blends the edge of each ice patch into the snow.
       case 'lamp':
         s.put('cyl', 'metal', 0x7f8a81, 0, .12, 0, .34, .24, .34);
         s.rod('metal', 0x77867e, 0, .15, 0, 0, p.h, 0, .12);
@@ -500,17 +448,19 @@ export function buildWorld(scene, library, state) {
         break;
       case 'antenna': case 'mast': towerEquipment(s, p, style); break;
       case 'beacon':
-        s.put('cyl', 'metal', 0x74877b, 0, .14, 0, .55, .28, .55);
-        s.rod('metal', 0x7d8779, 0, .20, 0, 0, Math.max(.9, p.h), 0, .12);
-        s.box('cloth', p.side === 'enemy' ? 0xc48664 : style.accent, .37, Math.max(.9, p.h) * .81, 0, .70, .41, .05, .08, 0, -.07);
+        s.put('cyl','metal',0x686e69,0,.045,0,.24,.09,.24);
+        s.rod('metal',0x828a84,0,.05,0,0,Math.max(.93,p.h),0,.055);
+        if(p.side==='safe'){
+          s.sign('evac',0,.83,.028,.42,.17);
+          s.sign('evac',0,.83,-.028,.42,.17,pi);
+        }else s.box('cloth', p.side === 'enemy' ? 0xaa664e : style.accent, .27, Math.max(.93,p.h)*.84, 0, .54,.31,.025,.08,0,-.07);
         break;
       default: if (p.solid) crate(s, p.w, p.d, p.h); break;
     }
   }
   horizon(s, style, chapter, size, rnd);
+  if(chapter===3||chapter===4||chapter===5)treeLine(s,chapter,size,rnd,low);
   baseCamp(s, world, style, chapter);
   s.finish();
-  scene.background = new THREE.Color(style.sky);
-  scene.fog = new THREE.FogExp2(style.sky, chapter === 4 ? .009 : .0065);
   return { dispose() { s.dispose(); clearGround(); } };
 }

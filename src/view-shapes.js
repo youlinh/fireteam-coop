@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceLibrary, projectTexture } from './view-materials.js';
+import { environmentCut, environmentShape, installEnvironmentMaterials, projectedEnvironment } from './view-environment-library.js';
 
 export const regionStyles = {
   1: { sky: 0xb7d0d5, ground: 0xadaba0, road: 0x596363, verge: 0xc6c3b4, wall: [0xb9b3a2, 0xb4c1be, 0xc9b59d, 0xa5b4ac], roof: 0x808d88, accent: 0x317484, brush: 0x768167 },
@@ -73,6 +74,9 @@ const signs = [
   ['checkpoint', 'CHECKPOINT', '#edf0de', '#4b665e'], ['market', 'MARKET', '#f0e5d1', '#956d57'],
   ['works', 'WORKS', '#f0ead4', '#697a7b'], ['relay', 'RELAY', '#fff0cd', '#986b42'],
   ['clinic', 'CLINIC', '#eff2da', '#4c7666'], ['evac', 'EVAC', '#fff4d1', '#ab723d'],
+  ['hardware', '瑞 丰 五 金', '#eee3ce', '#6f423b'], ['pharmacy', '南 街 药 房', '#f1eee3', '#356659'],
+  ['deli', '河 岸 食 品', '#efe6d1', '#585747'], ['apartment', '安平里  12', '#ece7d7', '#465960'],
+  ['garage', '城西修理厂', '#efe3c7', '#666960'], ['postal', '社区服务站', '#eee9d8', '#48615c'],
 ];
 for(let n=5;n<=16;n++) signs.push(['slot'+n,String(n),'#153139',['#65e1c9','#8bc6ff','#f4d27d','#cab4f6'][(n-1)%4]]);
 
@@ -155,13 +159,14 @@ export function createLibrary() {
   materials.set('shadow', basic({ ...noDepth, transparent: true, opacity: .15 }));
   materials.set('mist', basic({ ...noDepth, transparent: true, opacity: .34 }));
   materials.set('always', basic({ ...noDepth, depthTest: false, transparent: true, opacity: .98 }));
+  installEnvironmentMaterials(materials, surfaces, textures);
 
   // Open a patterned cutaway when a building passes between the camera and its player.
-  for (const key of ['stone', 'wood', 'metal', 'glass', 'cloth','pavement','masonry','sandstone']) {
+  for (const key of ['stone', 'wood', 'metal', 'glass', 'cloth','pavement','masonry','sandstone',...environmentCut]) {
     const mat = materials.get(key);
     mat.onBeforeCompile = shader => {
-      const projection = {pavement:5.4, masonry:3.8, sandstone:4.7}[key];
-      if (projection) projectTexture(shader,projection);
+      const projection = {pavement:2.75, masonry:2.4, sandstone:2.5,...projectedEnvironment}[key];
+      if (projection) projectTexture(shader,projection,key);
       shader.uniforms.trailFocus = { value: focus };
       shader.uniforms.trailCut = cutEnabled;
       shader.uniforms.trailSlope = slope;
@@ -170,7 +175,7 @@ export function createLibrary() {
       shader.fragmentShader = 'varying vec3 trailPosition; uniform vec3 trailFocus; uniform vec2 cameraHeading; uniform float trailCut; uniform float trailSlope;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         vec3 sep = trailPosition - trailFocus;
         float along = dot(sep.xz,cameraHeading);
-        if (trailCut > 0.5 && along > 0.18 && along < 13.0) {
+        if (trailCut > 0.5 && sep.y > 0.12 && along > 0.18 && along < 13.0) {
           vec2 screenSep = vec2(dot(sep.xz,vec2(cameraHeading.y,-cameraHeading.x)), (sep.y - trailSlope * along) * 0.67);
           float weight = 1.0 - smoothstep(0.75, 2.0, length(screenSep));
           float pattern = fract(dot(mod(floor(gl_FragCoord.xy), 4.0), vec2(0.31, 0.57)));
@@ -195,6 +200,8 @@ export function createLibrary() {
       if (name.startsWith('sign/slot')) { u += du * .31; du *= .38; }
       const uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, u + uv.getX(i) * du, v + uv.getY(i) * dv);
+    } else if ((geo = environmentShape(name))) {
+      // Terrain and architectural meshes use the same instance and disposal path.
     } else {
       switch (name) {
         case 'box': geo = new THREE.BoxGeometry(1, 1, 1); break;
@@ -262,10 +269,10 @@ export class Batches {
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     }
     mesh.frustumCulled = false;
-    const lit = ['stone', 'wood', 'metal', 'cloth', 'actor', 'equip', 'glass','masonry','sandstone','uniform'].includes(bucket.material);
-    mesh.castShadow = lit && !['triangle', 'ring', 'thinring', 'disk'].includes(bucket.shape);
+    const lit = ['stone', 'wood', 'metal', 'cloth', 'actor', 'equip', 'glass','masonry','sandstone','uniform',...environmentCut].includes(bucket.material);
+    mesh.castShadow = lit && !['triangle', 'ring', 'thinring', 'disk','groundCard'].includes(bucket.shape) && !['treeLine','skyline','marking','pavers','fenestration'].includes(bucket.material);
     mesh.receiveShadow = lit || bucket.material === 'soil' || bucket.material === 'pavement';
-    mesh.renderOrder = { shadow: 1, halo: 2, marker: 3, mist: 4, sign: 5, always: 10, badge: 11 }[bucket.material] || 0;
+    mesh.renderOrder = { shadow: 1, contact:1, halo: 2, marker: 3, mist: 4, sign: 5, always: 10, badge: 11 }[bucket.material] || 0;
     mesh.count = 0;
     if (previous) {
       mesh.instanceMatrix.array.set(previous.instanceMatrix.array);

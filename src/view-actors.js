@@ -53,15 +53,21 @@ function groundMark(b, x, y, z, size, color, focused = false) {
   if (focused) b.put('thinring', 'halo', color, x, y + .077, z, size + .21, 1, size + .21);
 }
 
-function tag(b, u, pos, side, color, slot, focus, full, cameraPitch) {
+function tag(b, u, pos, side, color, slot, focus, full, frame) {
+  const cameraPitch=frame.pitch;
+  if(focus && !frame.tactical)return;
   b.root(null);
   const tank = u.kind === 'tank', h = tank ? 2.51 : u.kind === 'crawler' ? 1.32 : u.kind === 'wisp' ? 1.84 : 2.30;
+  const vz=frame.camera.matrixWorldInverse.elements;
+  const depth=-(vz[2]*pos.x+vz[6]*(pos.y+h)+vz[10]*pos.z+vz[14]);
+  if(depth<1.6)return;
   if (side === 'team') {
-    b.put('sign/slot' + (u.planeNo || u.slot+1 || slot+1), 'badge', 0xffffff, pos.x, pos.y + h + .11, pos.z, focus ? .49 : .39, focus ? .45 : .36, 1, -cameraPitch);
+    const size=frame.tactical?.37:Math.min(.23,depth*2*Math.tan(frame.camera.fov*Math.PI/360)*18/frame.height);
+    b.put('sign/slot' + (u.planeNo || u.slot+1 || slot+1), frame.tactical?'badge':'sign', 0xffffff, pos.x, pos.y + h, pos.z,size,size*.92,1,-cameraPitch,frame.yaw);
   } else if (side === 'civil') {
-    b.put('triangle', 'marker', u.status === 'following' ? 0xabedb8 : 0xeece83, pos.x, pos.y + 2.33, pos.z, .20, .22, 1, -cameraPitch);
+    b.put('triangle', 'marker', u.status === 'following' ? 0xabedb8 : 0xeece83, pos.x, pos.y + 2.13, pos.z, .14, .17, 1, -cameraPitch,frame.yaw);
   } else {
-    b.put('triangle', 'marker', 0xed9a78, pos.x, pos.y + h + .08, pos.z, tank ? .42 : .25, tank ? .34 : .21, 1, -cameraPitch);
+    b.put('triangle', 'marker', 0xed9a78, pos.x, pos.y + h + .08, pos.z, tank ? .34 : .18, tank ? .28 : .15, 1, -cameraPitch,frame.yaw);
   }
   const health = typeof u.hp === 'number' && u.maxHp ? clamp(u.hp / u.maxHp, 0, 1) : 1;
   if (health < .985 && (full || focus || tank) && health > 0) {
@@ -333,16 +339,10 @@ function aircraftScene(b, state, focal, t, frame) {
       const at={x:pose.x+side*1.17,y:pose.y,z:pose.z+(i<2?-.94:.95)};
       const number=unitSlot(u,i);
       b.root(at.x,at.y,at.z,-side*pi/2);
-      soldier(b,u,'team',t,slotColors[number],true,false,false,i,3,true);
-      tag(b,u,at,'team',slotColors[number],number,u.id===focal.id,true,frame.pitch);
+      if(!frame.humans.draw(u,'team',at,-side*pi/2,'seated'))soldier(b,u,'team',t,slotColors[number],true,false,false,i,3,true);
+      tag(b,u,at,'team',slotColors[number],number,u.id===focal.id,true,frame);
     }
   } else airframe(b,state,focal,pose,t,slot);
-  for (let i = 0; i < 8; i++) {
-    const x = pose.x + Math.sin(i * 3.632 + .58) * (7.5 + (i % 3) * 2.4), z = pose.z + Math.cos(i * 1.75 - .7) * (6.5 + (i % 2) * 5.6) + phaseFraction(state) * 2;
-    b.root(x, 4.5 + i % 3, z, i * .57);
-    b.put('stone', 'mist', 0xecede3, 0, 0, 0, 3.2 + i % 4, .61, 1.6 + i % 2);
-    b.put('stone', 'mist', 0xf4f2e6, 1.28, .15, -.24, 3.28, .59, 1.6);
-  }
   b.root(null);
 }
 
@@ -462,7 +462,8 @@ export function drawActors(b, state, playerId, frame) {
     const sy = frame.floor(shop.x, shop.z);
     groundMark(b, shop.x, sy, shop.z, 1.10, 0xaace9d);
     b.root(shop.x, sy + .04, shop.z, .55);
-    soldier(b, { role: 'guard' }, 'merchant', t, 0xd2bf84, true, false, false, 1);
+    const merchant={id:'vendor',role:'guard',hp:100,weapon:'none'};
+    if(!frame.humans.draw(merchant,'merchant',{x:shop.x,z:shop.z,y:sy},.55))soldier(b,merchant,'merchant',t,0xd2bf84,true,false,false,1);
   }
   for (const p of state.pickups || []) if (!p.taken && isPosition(p) && visible(p.x, p.z)) pickup(b, p, t);
   const team = state.team || [];
@@ -472,39 +473,44 @@ export function drawActors(b, state, playerId, frame) {
     const pos = drop ? flightPose(state, u) : { x: u.x, y: u.y || 0, z: u.z };
     if (!focused && !visible(pos.x, pos.z)) continue;
     const slot = unitSlot(u, i), color = slotColors[slot];
+    if(!drop){b.root(null);b.put('groundCard','contact',0x161817,pos.x,pos.y+.063,pos.z,.81,1,.66,0,u.angle||0);}
     if(u.hp<=0){
       groundMark(b,pos.x,pos.y,pos.z,1.26,0xffb76d,focused);
       b.root(pos.x,pos.y+.28,pos.z,u.angle||0,Math.PI*.43);
-      soldier(b,{...u,firing:false,moving:false,weapon:'none'},'team',t,color,false,false,false,i,state.config.chapter);
+      if(!frame.humans.draw(u,'team',pos,u.angle))soldier(b,{...u,firing:false,moving:false,weapon:'none'},'team',t,color,false,false,false,i,state.config.chapter);
       b.root(null);b.sign('med',pos.x,pos.y+1.45,pos.z,.48,.43,0,-frame.pitch);
       continue;
     }
-    groundMark(b, pos.x, drop ? frame.floor(pos.x, pos.z) : pos.y, pos.z, focused ? 1.60 : 1.22, color, focused);
+    if(frame.tactical)groundMark(b, pos.x, drop ? frame.floor(pos.x, pos.z) : pos.y, pos.z, focused ? 1.60 : 1.22, color, focused);
     b.root(pos.x, pos.y + .03, pos.z, u.angle || 0, drop && noChute ? -.25 : 0);
-    soldier(b, u, 'team', t, color, true, drop, noChute, idOffset(u, i),state.config.chapter);
+    if(!frame.humans.draw(u,'team',pos,u.angle,drop?(noChute?'fall':'chute'):'ground'))soldier(b, u, 'team', t, color, true, drop, noChute, idOffset(u, i),state.config.chapter);
     if (drop && !noChute) parachute(b, pos, color, t);
-    tag(b, u, pos, 'team', color, slot, focused, true, frame.pitch);
+    tag(b, u, pos, 'team', color, slot, focused, true, frame);
   }
   for (const [i, u] of (state.enemies || []).entries()) {
     if (!isPosition(u) || u.hp <= 0 || !visible(u.x, u.z, 3.5)) continue;
     const offset = idOffset(u, i), near = Math.hypot(u.x - local.x, u.z - local.z) < (frame.low ? 8.5 : 15.5);
     const pos = { x: u.x, y: u.y || 0, z: u.z };
-    groundMark(b, pos.x, pos.y, pos.z, u.kind === 'tank' ? 2.98 : 1.04, 0xcf8d71);
+    b.root(null);b.put('groundCard','contact',0x191b19,pos.x,pos.y+.061,pos.z,u.kind==='tank'?2.6:.78,1,u.kind==='tank'?2.0:.65,0,u.angle||0);
+    if(frame.tactical)groundMark(b, pos.x, pos.y, pos.z, u.kind === 'tank' ? 2.98 : 1.04, 0xcf8d71);
     b.root(pos.x, pos.y + .025, pos.z, u.angle || 0);
     if (u.kind === 'tank') armoredVehicle(b, u, t);
     else if (u.kind === 'crawler' || u.kind === 'wisp') drone(b, u.kind, t, offset);
-    else if (u.kind === 'shambler') civilian(b, u, t, offset, near, true);
-    else soldier(b, u, 'enemy', t, 0xd4916d, near, false, false, offset);
-    tag(b, u, pos, 'enemy', 0xe8a581, 0, false, near, frame.pitch);
+    else if(!frame.humans.draw(u,'enemy',pos,u.angle)){
+      if(u.kind==='shambler')civilian(b,u,t,offset,near,true);
+      else soldier(b,u,'enemy',t,0xd4916d,near,false,false,offset);
+    }
+    tag(b, u, pos, 'enemy', 0xe8a581, 0, false, near, frame);
   }
   for (const [i, u] of (state.civilians || []).entries()) {
     if (!isPosition(u) || u.status === 'dead' || u.status === 'safe' || u.hp <= 0 || !visible(u.x, u.z)) continue;
     const pos = { x: u.x, y: u.y || 0, z: u.z };
     const near = Math.hypot(u.x - local.x, u.z - local.z) < (frame.low ? 7 : 14);
-    groundMark(b, pos.x, pos.y, pos.z, 1.06, 0xb7cfa5);
+    b.root(null);b.put('groundCard','contact',0x1a1b19,pos.x,pos.y+.061,pos.z,.68,1,.53,0,u.angle||0);
+    if(frame.tactical)groundMark(b, pos.x, pos.y, pos.z, 1.06, 0xb7cfa5);
     b.root(pos.x, pos.y + .025, pos.z, u.angle || 0);
-    civilian(b, u, t, idOffset(u, i), near);
-    tag(b, u, pos, 'civil', 0xabcfaa, 0, false, near, frame.pitch);
+    if(!frame.humans.draw(u,'civil',pos,u.angle))civilian(b, u, t, idOffset(u, i), near);
+    tag(b, u, pos, 'civil', 0xabcfaa, 0, false, near, frame);
   }
   effects(b, state, visible);
   weather(b, state, frame, t);

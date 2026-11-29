@@ -1,0 +1,12 @@
+Photographed sky and lighting assets from Poly Haven, CC0 1.0.
+https://polyhaven.com/license
+
+Kloofendal 48d Partly Cloudy (Pure Sky). Greg Zaal, sky edits by Jarod Guest.
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Kloofendal Overcast (Pure Sky). Greg Zaal.
+https://polyhaven.com/a/kloofendal_overcast_puresky
+Evening Road 01 (Pure Sky). Sergej Majboroda, sky edits by Jarod Guest.
+https://polyhaven.com/a/evening_road_01_puresky
+
+The game uses a tone-mapped panorama for the visible sky and a reduced linear
+radiance map from the same photograph for surface reflections.

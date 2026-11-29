@@ -9,7 +9,7 @@ import { createGame, stepGame } from './src/sim.js';
 import { cleanName, LOADOUTS, ROLES, SKINS, validConfig } from './src/data.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const VERSION = '1';
+export const VERSION = '1.1.0';
 const STEP = 1 / 30;
 const GRACE_MS = 30_000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

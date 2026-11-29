@@ -14,7 +14,7 @@ export const SKINS = { camo: '丛林迷彩', shadow: '暗影迷彩', black: '全
 export const LOADOUTS = { rifle: '制式步枪', smg: '轻型冲锋枪', marksman: '精确步枪', mg: '重机枪' };
 export const STORAGE_KEY = 'fireteam-operations-v1';
 export const defaultConfig = { chapter: 1, stage: 1, difficulty: 0, weather: 'auto', squadSize: 4, task: 'auto', mode: 'campaign' };
-export const defaultSettings = { quality: 'standard', sound: true, volume: 55, shake: true, autoAim: true };
+export const defaultSettings = { quality: 'standard', camera:'follow', sound: true, volume: 55, shake: true, autoAim: true };
 export const TOTAL_STAGES = CHAPTERS.reduce((sum,chapter) => sum + chapter.count, 0);
 const range = (value, low, high, fallback = low) => Number.isFinite(Number(value)) ? Math.max(low, Math.min(high, Math.floor(Number(value)))) : fallback;
 const choice = (value, choices, fallback) => Object.hasOwn(choices, value) ? value : fallback;
@@ -61,6 +61,7 @@ export function readSave() {
     save.config = validConfig(data.config);
     const settings = data.settings || {};
     save.settings.quality = choice(settings.quality,{low:1,standard:1,high:1},'standard');
+    save.settings.camera = choice(settings.camera,{follow:1,tactical:1},'follow');
     save.settings.volume = range(settings.volume,0,100,55);
     for (const key of ['sound','shake','autoAim']) if (typeof settings[key] === 'boolean') save.settings[key] = settings[key];
     save.records = Array.isArray(data.records) ? data.records.filter(r=>r && typeof r==='object' && Number.isFinite(r.at) && Number.isInteger(r.chapter) && r.chapter>=1 && r.chapter<=5).slice(0,40) : [];

@@ -4,6 +4,7 @@ import { createView } from './view.js';
 import { CHAPTERS, DIFFICULTIES, WEATHERS, TOTAL_STAGES, absoluteStage, chapterOf, pad, duration, icon, escapeHtml as esc } from './data.js';
 import { helpContent, portrait } from './menu.js';
 import { drawMap, mapLegend, targetFor } from './radar.js';
+import { LocalMotion, SnapshotMotion } from './render-motion.js';
 
 const emptyInput=()=>({mx:0,mz:0,ax:0,az:-1,fire:false,aim:false,sprint:false});
 const norm=(x,z)=>{const d=Math.hypot(x,z);return d>.0001?{x:x/d,z:z/d}:{x:0,z:0};};
@@ -13,25 +14,27 @@ function battleHTML(initial) {
   const ch=chapterOf(initial.config.chapter);
   return `<canvas class="world-canvas" aria-label="三维行动战场"></canvas><div class="damage-glass"></div><div class="hud">
     <div class="mission-box hudplate"><div class="hud-code"><span class="hud-dot"></span> SECTOR ${pad(ch.id)} <b>/</b> ${ch.name} · ${pad(initial.config.stage)}</div><h2 id="mission-name">空降部署</h2><div id="mission-line"></div><div class="mission-meter"><b></b></div><div class="mission-bottom"><span id="objective-progress"></span><span id="objective-bearing"></span></div><div class="field-info"></div></div>
-    <div class="bearing-strip" aria-hidden="true"><span>NW</span>┊ ┊ <b>N</b> ┊ ┊ <span>NE</span></div>
+    <div class="bearing-strip" aria-hidden="true">┊ ┊ <b>北</b> ┊ ┊</div>
     <div class="radar-wrap"><button class="minimap" data-act="map" aria-label="打开战术地图"><canvas width="170" height="170"></canvas><span>N</span><i class="ph ph-corners-out"></i></button><div class="radar-caption"><span id="battle-weather"></span><b id="battle-clock">00:00</b></div></div>
     <button class="hud-menu" data-act="menu" aria-label="行动菜单">${icon('pause')}</button>
+    <button class="camera-switch" data-act="camera" title="V 切换视角" aria-label="切换视角">${icon('video-camera')}<span>视角</span></button>
     <div class="phase-card"><small>FIRETEAM / AIRBORNE</small><h3></h3><p></p></div><div class="radio-message"><i class="ph ph-radio"></i><span></span></div>
     <div class="vitals hudplate"><div class="avatar-hud portrait"></div><div class="vital-info"><div class="vital-name"><strong></strong><small></small></div><div class="hp-line"><b></b></div><div class="stamina-line"><b></b></div><div class="vital-numbers"><span id="hp-number"></span><span id="team-number"></span></div></div></div>
     <div class="ammo hudplate"><div class="gun-label"></div><div class="ammo-values"><b></b><em>/</em><span></span></div><div class="heat-line"><b></b></div><small class="heat-label"></small></div>
     <div class="context-row"><button data-act="interact" class="action-hint"><kbd>E</kbd><span>互动</span></button><button data-act="shop" class="action-hint" hidden><kbd>B</kbd><span>军需交易</span></button></div>
-    <div class="key-guide"><span><kbd>WASD</kbd> 移动</span><span><kbd>鼠标</kbd> 瞄准开火</span><span><kbd>R</kbd> 换弹</span><span><kbd>F</kbd> 雪球</span><span><kbd>M</kbd> 地图</span></div>
+    <div class="key-guide"><span><kbd>WASD</kbd> 移动</span><span><kbd>鼠标</kbd> 瞄准开火</span><span><kbd>中键拖动</kbd> 环顾</span><span><kbd>R</kbd> 换弹</span><span><kbd>M</kbd> 地图</span></div>
     <div class="touch-controls"><div class="stick movement" role="group" aria-label="移动摇杆"><span></span></div><div class="touch-tools">${touchButton('reload','换弹','arrows-clockwise')}${touchButton('cool','降温','snowflake')}${touchButton('aim','精瞄','crosshair')}${touchButton('sprint','冲刺','sneaker-move')}</div><button class="fire-pad" data-hold="fire" aria-label="按住射击，拖动瞄准">${icon('crosshair-simple')}<small>开火</small></button></div>
   </div><section class="battle-cover" role="dialog" aria-modal="true" hidden><div class="battle-window"></div></section>`;
 }
-export function beginBattle({root,initial,id,client,settings,audio,onResult,onAction}) {
+export function beginBattle({root,initial,id,client,settings,audio,onResult,onAction,onCamera}) {
   const abort=new AbortController(),listen=(node,event,handler,opts={})=>node.addEventListener(event,handler,{...opts,signal:abort.signal});
   root.innerHTML=battleHTML(initial);
   const q=s=>root.querySelector(s),hud=q('.hud'),canvas=q('.world-canvas'),cover=q('.battle-cover'),windowBox=q('.battle-window');
   const view=createView(canvas,settings);
   const refs={};
   for(const k of ['mission-name','mission-line','objective-progress','objective-bearing','battle-weather','battle-clock','hp-number','team-number']) refs[k]=q('#'+k);
-  let state=initial, previous=null,snapshotTime=performance.now(),snapshotGap=70, shownEvent=-1, radioUntil=0, panel=null, settled=false, exiting=false, disposed=false;
+  let state=initial,shownEvent=-1,radioUntil=0,panel=null,settled=false,exiting=false,disposed=false;
+  const motion=client?new SnapshotMotion(state,performance.now(),client.room?.matchId):new LocalMotion(state);
   let last=performance.now(),accum=0,uiAt=-1000,raf=0,oldHp=null,hitUntil=0,lastAudioAmmo=null,keyboardFire=false,touchFire=false,touchAim=false,touchSprint=false;
   let mousePoint=null,mouseFire=false,mouseAim=false,aimDrag=null,stick={x:0,z:0},lastAim={x:0,z:-1},pulses={},keys=new Set(),result=null,pendingShop=false;
   const me=()=>state.team.find(p=>p.id===id);
@@ -41,6 +44,7 @@ export function beginBattle({root,initial,id,client,settings,audio,onResult,onAc
   function closePanel(){
     if(panel==='result')return;
     panel=null;cover.hidden=true;windowBox.innerHTML='';last=performance.now();accum=0;
+    if(!client)motion.reset(state);
     hud.classList.remove('covered');
   }
   function openPanel(type){
@@ -92,6 +96,13 @@ export function beginBattle({root,initial,id,client,settings,audio,onResult,onAc
     if(key==='resume'){closePanel();return;}
     if(['menu','map','shop','help'].includes(key)){if(panel===key)closePanel();else openPanel(key);return;}
     if(panel)return;
+    if(key==='camera'){
+      if(canvas.dataset.renderer!=='webgl')return;
+      const mode=view.mode==='follow'?'tactical':'follow';
+      view.setMode(mode);onCamera?.(mode);
+      radio(mode==='follow'?'近距跟随 · 拖动战场旋转镜头':'战术俯视');
+      return;
+    }
     if(key==='aim'){touchAim=!touchAim;q('[data-act="aim"]').classList.toggle('selected',touchAim);return;}
     if(key==='sprint'){touchSprint=!touchSprint;q('[data-act="sprint"]').classList.toggle('selected',touchSprint);return;}
     if(['interact','cool','reload'].includes(key)){pulses[key]=true;if(key==='reload')audio.click();if(key==='interact'&&me()?.interactionKind==='shop')pendingShop=true;}
@@ -101,7 +112,7 @@ export function beginBattle({root,initial,id,client,settings,audio,onResult,onAc
     if(b.dataset.buy){pulses={buy:b.dataset.buy};closePanel();audio.click();return;}
     switchAction(b.dataset.act);
   });
-  const actionKeys={KeyE:'interact',KeyR:'reload',KeyF:'cool',KeyB:'shop',KeyM:'map',Escape:'menu'};
+  const actionKeys={KeyE:'interact',KeyR:'reload',KeyF:'cool',KeyB:'shop',KeyM:'map',KeyV:'camera',Escape:'menu'};
   listen(window,'keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.code==='Space'||e.code.startsWith('Arrow')||actionKeys[e.code])e.preventDefault();
@@ -114,12 +125,26 @@ export function beginBattle({root,initial,id,client,settings,audio,onResult,onAc
   listen(window,'keyup',e=>{keys.delete(e.code);if(e.code==='Space')keyboardFire=false;});
   listen(root,'contextmenu',e=>e.preventDefault());
   const onBattleSurface=e=>e.target.tagName==='CANVAS'&&!e.target.closest('button,.battle-cover');
-  listen(root,'pointermove',e=>{if(e.pointerType==='mouse'&&!panel&&onBattleSurface(e))mousePoint={x:e.clientX,y:e.clientY};});
+  let orbitDrag=null;
+  listen(root,'pointermove',e=>{
+    if(panel)return;
+    if(orbitDrag?.id===e.pointerId){
+      const dx=e.clientX-orbitDrag.x,dy=e.clientY-orbitDrag.y;
+      view.orbit(dx*.006,-dy*.004);orbitDrag.x=e.clientX;orbitDrag.y=e.clientY;mousePoint=null;
+      return;
+    }
+    if(e.pointerType==='mouse'&&onBattleSurface(e))mousePoint={x:e.clientX,y:e.clientY};
+  });
   listen(root,'pointerdown',e=>{
     if(!onBattleSurface(e)||panel)return;
+    if(canvas.dataset.renderer==='webgl'&&(e.button===1||e.pointerType==='touch')){
+      e.preventDefault();orbitDrag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return;
+    }
     if(e.pointerType==='mouse'){mousePoint={x:e.clientX,y:e.clientY};if(e.button===2)mouseAim=true;if(e.button===0)mouseFire=true;}
   });
   listen(window,'pointerup',e=>{if(e.pointerType==='mouse'){if(e.button===2)mouseAim=false;if(e.button===0)mouseFire=false;}});
+  const endOrbit=e=>{if(orbitDrag?.id===e.pointerId)orbitDrag=null;};
+  listen(window,'pointerup',endOrbit);listen(window,'pointercancel',endOrbit);listen(canvas,'lostpointercapture',endOrbit);
   const joy=q('.movement'),knob=joy.firstElementChild,fire=q('.fire-pad');
   let joyId=null,fireId=null,fireStart=null;
   function joyMove(e){if(e.pointerId!==joyId)return;const b=joy.getBoundingClientRect(),r=b.width*.37,dx=e.clientX-b.left-b.width/2,dz=e.clientY-b.top-b.height/2;
@@ -139,6 +164,10 @@ export function beginBattle({root,initial,id,client,settings,audio,onResult,onAc
     const u=me();if(!u)return;
     const obj=state.objective??{},phase=state.phase,active=phase==='active';
     root.dataset.phase=phase;root.dataset.chapter=state.config.chapter;
+    root.dataset.camera=view.mode;
+    q('[data-act="camera"]').hidden=canvas.dataset.renderer!=='webgl';
+    const headings=['北','西北','西','西南','南','东南','东','东北'];
+    set(q('.bearing-strip b'),headings[(Math.round(view.yaw/(Math.PI/4))+8)%8]);
     set(refs['mission-name'],active?(obj.title||'执行任务'):(phase==='plane'?'乘机出发':phase==='drop'?'空降部署':obj.title||'行动结算'));
     set(refs['mission-line'],phase==='plane'&&state.config.chapter===3?`你的随机编号为 ${u.planeNo}，分散落地后先拾取个人装备。`:(obj.detail||chapterOf(state.config.chapter).missions));
     const current=obj.current??0,total=obj.total??0;
@@ -179,37 +208,25 @@ export function beginBattle({root,initial,id,client,settings,audio,onResult,onAc
       settled=true;result=onResult(state);audio.finish(phase==='won');openPanel('result');
     }
   }
-  function displayState(t) {
-    if(!client||!previous||state.phase!=='active')return state;
-    const a=Math.min(1,Math.max(0,(t-snapshotTime)/snapshotGap));
-    if(a>=1)return state;
-    const draw={...state};
-    for(const key of ['team','enemies','civilians']){
-      const old=previous[key];if(!old)continue;
-      const positions=new Map(old.map(p=>[p.id,p]));
-      draw[key]=state[key].map(p=>{const o=positions.get(p.id);if(!o||Math.abs(p.x-o.x)+Math.abs(p.z-o.z)>8)return p;
-        return {...p,x:o.x+(p.x-o.x)*a,z:o.z+(p.z-o.z)*a,angle:(o.angle||0)+Math.atan2(Math.sin((p.angle||0)-(o.angle||0)),Math.cos((p.angle||0)-(o.angle||0)))*a};});
-    }
-    return draw;
-  }
   function frame(t){
     if(disposed)return;
     const elapsed=Math.min(.34,Math.max(0,(t-last)/1000));last=t;
+    if(!panel&&!settled){const turn=Number(keys.has('KeyC'))-Number(keys.has('KeyQ'));if(turn)view.orbit(turn*elapsed*1.9,0);}
     const input=getInput();
     if(!settled&&(client||!panel)){
       if(client){client.input({...input,...pulses});pulses={};}
       else{
         accum+=elapsed;
-        while(accum>=1/30){stepGame(state,{[id]:{...input,...pulses}},1/30);pulses={};accum-=1/30;}
+        while(accum>=1/30){motion.beforeStep();stepGame(state,{[id]:{...input,...pulses}},1/30);pulses={};accum-=1/30;}
       }
     }
-    view.render(displayState(t),id,elapsed);
+    view.render(client?motion.sample(t):(panel||settled?state:motion.sample(accum*30)),id,elapsed);
     if(t-uiAt>=78||(!settled&&(state.phase==='won'||state.phase==='lost'))){uiAt=t;updateHud(t);}
     if(!disposed)raf=requestAnimationFrame(frame);
   }
   raf=requestAnimationFrame(frame);
   return {
-    push(next){if(disposed||!next)return;const n=performance.now();snapshotGap=Math.min(200,Math.max(35,n-snapshotTime));snapshotTime=n;previous=state;state=next;if(!settled&&(next.phase==='won'||next.phase==='lost'))updateHud(n);},
+    push(next){if(disposed||!next)return;const n=performance.now();if(!motion.push(next,n,client.room?.matchId))return;state=next;if(!settled&&(next.phase==='won'||next.phase==='lost'))updateHud(n);},
     dispose(){if(disposed)return;disposed=true;abort.abort();cancelAnimationFrame(raf);resetControls();view.dispose();root.replaceChildren();delete root.dataset.phase;delete root.dataset.chapter;}
   };
 }
